@@ -53,7 +53,7 @@ app.get('/signed-cookie', async (c) => {
 ```
 
 > [!NOTE]
-> `getSignedCookie` distinguishes two cases. A cookie that has a signature but fails verification returns `false`. A cookie that does not have a valid signature format is treated as not being a signed cookie at all and returns `undefined` — the same as when the cookie is not present. This rule applies both when retrieving a single cookie by name and when retrieving all signed cookies. Since both `false` and `undefined` are falsy, `if (!value)` handles both cases.
+> When retrieving a signed cookie by name, `getSignedCookie` returns its string value if verification succeeds, `false` if the signature fails verification, or `undefined` if the cookie is missing or does not have the expected signature format. Check `value === false || value === undefined` to reject invalid or missing cookies without rejecting a valid empty string. When no name is supplied, the helper returns an object of cookie names mapped to strings or `false`. Missing cookies and cookies without the expected signature format are omitted.
 
 ### Cookie Generation
 
@@ -112,7 +112,7 @@ const signedCookie = await generateSignedCookie(
 - secure: `boolean`
 - sameSite: `'Strict'` | `'Lax'` | `'None'`
 - priority: `'Low' | 'Medium' | 'High'`
-- prefix: `secure` | `'host'`
+- prefix: `'secure'` | `'host'`
 - partitioned: `boolean`
 
 Example:
@@ -152,6 +152,7 @@ await setSignedCookie(
 - path: `string`
 - secure: `boolean`
 - domain: `string`
+- prefix: `'secure'` | `'host'`
 
 Example:
 
@@ -163,7 +164,7 @@ deleteCookie(c, 'banana', {
 })
 ```
 
-`deleteCookie` returns the deleted value:
+`deleteCookie` returns the previous cookie value, or `undefined` if the cookie is absent. For a prefixed cookie, pass the same `prefix` option you used when setting it.
 
 ```ts
 const deletedCookie = deleteCookie(c, 'delicious_cookie')
@@ -222,11 +223,12 @@ A New Cookie RFC (a.k.a cookie-bis) and CHIPS include some best practices for Co
   - `Partitioned` limitation
 
 Hono is following the best practices.
-The cookie helper will throw an `Error` when parsing cookies under the following conditions:
+The cookie helper will throw an `Error` when generating or setting cookies under the following conditions:
 
 - The cookie name starts with `__Secure-`, but `secure` option is not set.
 - The cookie name starts with `__Host-`, but `secure` option is not set.
 - The cookie name starts with `__Host-`, but `path` is not `/`.
 - The cookie name starts with `__Host-`, but `domain` is set.
 - The `maxAge` option value is greater than 400 days.
-- The `expires` option value is 400 days later than the current time.
+- The `expires` option value is more than 400 days later than the current time.
+- The `partitioned` option is set, but the `secure` option is not set.
